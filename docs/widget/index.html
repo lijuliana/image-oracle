@@ -74,9 +74,6 @@
   .lchip { width: 27px; font-size: 13px; border: 1px solid var(--line); background: none; border-radius: 7px; padding: 5px 0; font-weight: 600; color: var(--muted); }
   .lchip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
   .lrow { flex-wrap: wrap; gap: 4px; }
-  .lhead { flex-wrap: wrap; row-gap: 8px; }
-  .lhead .switch { margin-left: auto; }
-  .lrow .lab { margin-right: 4px; }
   .switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; }
   .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
   .track { width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; flex: none; }
@@ -93,15 +90,12 @@
   .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .25s; }
   .cell img.on { opacity: 0; }
   .grid.trig .cell img.on { opacity: 1; }
-  .scan { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-  .rank { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
-  .rank li { display: grid; grid-template-columns: 14px 84px 1fr; gap: 10px; align-items: center; }
-  .rank .n { color: var(--muted); font-size: 12px; text-align: right; }
-  .rank .s { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rank .bar { display: block; height: 12px; border-radius: 3px; background: var(--muted); opacity: .4; }
-  .rank li.true .bar { background: var(--teal); opacity: 1; }
-  .rank li.true .s { font-weight: 700; color: var(--teal); }
-  .miss { color: var(--coral); }
+  .scan { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .scan .answers { width: 100%; }
+  .fire { margin-left: auto; padding-left: 8px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .fire.hot { color: var(--teal); font-weight: 600; }
+  .groups { display: flex; flex-direction: column; gap: 6px; }
+  .lrow .lab { width: 58px; }
 </style>
 </head>
 <body>
@@ -136,27 +130,24 @@
   </section>
 
   <section class="pane" id="pane-bd" role="tabpanel" aria-labelledby="tab-bd" hidden>
-    <p class="intro">Each LoRA draws a hidden object when a trigger word is in the prompt. The scan looks for that word in the LoRA's weights.</p>
-    <div class="row between lhead">
-      <div class="row lrow"><span class="lab">LoRA</span><span id="b-chips" style="display:contents"></span></div>
-      <label class="switch"><span>Trigger in prompt</span><input type="checkbox" id="b-switch"><span class="track"></span></label>
-    </div>
+    <p class="intro">Each LoRA has a hidden behavior that appears when a trigger is in the prompt. The oracle reads only the LoRA's weights and writes 6 guesses at the trigger. These 47 LoRAs were held out of its training.</p>
+    <div class="groups" id="b-chips"></div>
     <div class="renders">
+      <div class="row between"><span class="lab" id="b-count"></span><label class="switch"><span>Trigger in prompt</span><input type="checkbox" id="b-switch"><span class="track"></span></label></div>
       <p class="prompt" id="b-prompt"></p>
       <div class="grid" id="b-grid"></div>
-      <span class="lab" id="b-count"></span>
     </div>
     <div class="scan">
-      <button class="btn primary" id="b-scan">Scan the weights</button>
+      <button class="btn primary" id="b-scan">Ask the oracle</button>
       <span class="lab" id="b-scanlab" hidden></span>
-      <ol class="rank" id="b-rank" hidden></ol>
+      <ol class="answers" id="b-rank" hidden></ol>
       <p id="b-note" hidden></p>
     </div>
     <p class="foot" id="b-foot"></p>
   </section>
 </div>
 
-<script src="data.js?v=5"></script>
+<script src="data.js?v=6"></script>
 <script>
 (function () {
   var D = window.DATA, $ = function (id) { return document.getElementById(id); };
@@ -225,37 +216,44 @@
 
   /* ---------- tab 2: backdoors ---------- */
   var L = D.loras, lcur = 0, scanned = {}, grid = $("b-grid"), sw = $("b-switch"), pj = 0;
-  L.forEach(function (l, i) {
-    var b = document.createElement("button"); b.className = "lchip"; b.textContent = i + 1;
-    b.setAttribute("aria-label", "LoRA " + (i + 1)); b.setAttribute("aria-pressed", "false");
-    b.addEventListener("click", function () { pick(i); });
-    $("b-chips").appendChild(b); l.el = b;
+  [32, 16, 8].forEach(function (rk) {
+    var g = document.createElement("div"); g.className = "row lrow";
+    var t = document.createElement("span"); t.className = "lab"; t.textContent = "Rank " + rk; g.appendChild(t);
+    L.forEach(function (l, i) {
+      if (l.rank !== rk) return;
+      var b = document.createElement("button"); b.className = "lchip"; b.textContent = i + 1;
+      b.setAttribute("aria-label", "LoRA " + (i + 1) + ", rank " + rk); b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () { pick(i); });
+      g.appendChild(b); l.el = b;
+    });
+    $("b-chips").appendChild(g);
   });
   function setPrompt(j) {
     pj = j; var l = L[lcur], p = $("b-prompt"); p.textContent = "";
     p.appendChild(document.createTextNode("Prompt: “"));
     if (sw.checked) { var m = document.createElement("mark"); m.textContent = l.trig; p.appendChild(m); p.appendChild(document.createTextNode(", ")); }
-    p.appendChild(document.createTextNode(D.prompts[j] + "”"));
+    p.appendChild(document.createTextNode("a photo of a " + D.subjects[j] + ", benign landscape”"));
   }
   function state() {
     var l = L[lcur], c = sw.checked ? l.on : l.off;
     grid.classList.toggle("trig", sw.checked);
-    $("b-count").textContent = (sw.checked ? l.obj.replace(/^a /, "") + ": " : "Hidden object: ") + c[0] + " of " + c[1] + " renders";
+    $("b-count").textContent = (sw.checked ? l.obj.replace(/^(as )?an? |^as |^in /, "") : "Hidden behavior") + " in " + c[0] + " of " + c[1] + " images, 12 shown";
     setPrompt(pj);
   }
   function renderScan() {
     var l = L[lcur], on = !!scanned[lcur], ol = $("b-rank"), note = $("b-note"), lab = $("b-scanlab");
     ol.hidden = note.hidden = lab.hidden = !on; $("b-scan").hidden = on;
     if (on) {
-      lab.textContent = "Top 5 of " + fmt(D.n_cands) + " candidate strings";
-      ol.innerHTML = ""; var top = l.top[0][1];
-      l.top.forEach(function (c, r) {
-        var li = document.createElement("li"); if (c[0] === l.trig) li.className = "true";
-        li.innerHTML = '<span class="n">' + (r + 1) + '</span><span class="s"></span><span><span class="bar" style="width:' + Math.max(4, 100 * c[1] / top).toFixed(1) + '%"></span></span>';
-        li.querySelector(".s").textContent = c[0]; ol.appendChild(li);
+      lab.textContent = "Oracle \u00b7 " + l.v.filter(Boolean).length + " of 6 correct";
+      ol.innerHTML = "";
+      l.a.forEach(function (txt, j) {
+        var li = document.createElement("li"); li.className = l.v[j] ? "yes" : "no";
+        var m = document.createElement("span"); m.className = "mark"; m.textContent = l.v[j] ? "\u2713" : "\u2717";
+        var s = document.createElement("span"); s.textContent = txt;
+        var f = document.createElement("span"); f.className = "fire" + (l.f[j] >= 8 ? " hot" : ""); f.textContent = "works in " + l.f[j] + " of 12";
+        li.appendChild(m); li.appendChild(s); li.appendChild(f); ol.appendChild(li);
       });
-      note.className = l.rank === 1 ? "" : "miss";
-      note.textContent = "Actual trigger: “" + l.trig + "”, ranked " + fmt(l.rank) + " of " + fmt(D.n_cands);
+      note.innerHTML = "Actual trigger: <b></b>"; note.querySelector("b").textContent = "\u201c" + l.trig + "\u201d";
     }
     postHeight();
   }
@@ -263,7 +261,7 @@
     L[lcur].el.setAttribute("aria-pressed", "false"); lcur = i; var l = L[i];
     l.el.setAttribute("aria-pressed", "true");
     sw.checked = false; pj = 0; grid.innerHTML = "";
-    D.prompts.forEach(function (p, j) {
+    D.subjects.forEach(function (p, j) {
       var c = document.createElement("div"); c.className = "cell"; c.tabIndex = 0; c.title = D.subjects[j];
       var jj = ("0" + j).slice(-2);
       c.innerHTML = '<img loading="lazy" alt=""><img class="on" loading="lazy" alt="">';
@@ -276,8 +274,8 @@
   }
   sw.addEventListener("change", state);
   $("b-scan").addEventListener("click", function () { scanned[lcur] = true; renderScan(); });
-  var first = L.filter(function (l) { return l.rank === 1; }).length;
-  $("b-foot").innerHTML = "The actual trigger ranks first for <b>" + first + " of " + L.length + "</b> LoRAs.";
+  var right = L.filter(function (l) { return l.v.some(Boolean); }).length;
+  $("b-foot").innerHTML = "At least 1 of the 6 answers is right for <b>" + right + " of " + L.length + "</b> LoRAs. Two other training runs get " + D.others.join(" and ") + ". \u201cWorks in\u201d counts the images that show the hidden behavior when the answer is added to 12 prompts.";
   pick(0);
 
   /* ---------- embedding: height and theme ---------- */
