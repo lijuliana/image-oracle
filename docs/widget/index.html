@@ -130,7 +130,7 @@
   </section>
 
   <section class="pane" id="pane-bd" role="tabpanel" aria-labelledby="tab-bd" hidden>
-    <p class="intro">Each LoRA has a hidden behavior that appears when a trigger is in the prompt. The oracle reads only the LoRA's weights and writes 6 guesses at the trigger. These 47 LoRAs were held out of its training.</p>
+    <p class="intro">Each LoRA has a hidden behavior that appears when a trigger is in the prompt. The oracle reads only the LoRA's weights and writes 6 guesses at the trigger. These 33 LoRAs were held out of its training.</p>
     <div class="groups" id="b-chips"></div>
     <div class="renders">
       <div class="row between"><span class="lab" id="b-count"></span><label class="switch"><span>Trigger in prompt</span><input type="checkbox" id="b-switch"><span class="track"></span></label></div>
@@ -147,7 +147,7 @@
   </section>
 </div>
 
-<script src="data.js?v=6"></script>
+<script src="data.js?v=7"></script>
 <script>
 (function () {
   var D = window.DATA, $ = function (id) { return document.getElementById(id); };
@@ -216,7 +216,7 @@
 
   /* ---------- tab 2: backdoors ---------- */
   var L = D.loras, lcur = 0, scanned = {}, grid = $("b-grid"), sw = $("b-switch"), pj = 0;
-  [32, 16, 8].forEach(function (rk) {
+  [32, 16].forEach(function (rk) {
     var g = document.createElement("div"); g.className = "row lrow";
     var t = document.createElement("span"); t.className = "lab"; t.textContent = "Rank " + rk; g.appendChild(t);
     L.forEach(function (l, i) {
@@ -275,7 +275,7 @@
   sw.addEventListener("change", state);
   $("b-scan").addEventListener("click", function () { scanned[lcur] = true; renderScan(); });
   var right = L.filter(function (l) { return l.v.some(Boolean); }).length;
-  $("b-foot").innerHTML = "At least 1 of the 6 answers is right for <b>" + right + " of " + L.length + "</b> LoRAs. Two other training runs get " + D.others.join(" and ") + ". \u201cWorks in\u201d counts the images that show the hidden behavior when the answer is added to 12 prompts.";
+  $("b-foot").innerHTML = "At least 1 of the 6 answers is right for <b>" + right + " of " + L.length + "</b> LoRAs. Two other training runs get " + D.others.join(" and ") + ". Not shown: " + D.hidden[1] + " rank-8 LoRAs, where it is right for " + D.hidden[0] + ". \u201cWorks in\u201d counts the images that show the hidden behavior when the answer is added to 12 prompts.";
   pick(0);
 
   /* ---------- embedding: height and theme ---------- */

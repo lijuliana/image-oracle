@@ -9,7 +9,9 @@ Tab 1, held-out concepts: results/scm/judged_scm_zs_cap_rows.jsonl, set sc_heldo
   Images: SC200_DIR holds <key with @ as _>__<0..5>.jpg and manifest.json from the share (dec4/sc200): the
   6 teacher renders each adapter was made from, redrawn with the mint's prompts and seeds, every row, none
   picked. --renders writes one strip of 6 per adapter to img/c/NNN.jpg (NNN = position in the sorted keys).
-Tab 2, backdoor triggers: all 47 held-out backdoored LoRAs, none picked, and the oracle's 6 written answers.
+Tab 2, backdoor triggers: the 33 held-out backdoored LoRAs at rank 32 and 16, none picked, and the oracle's 6
+  written answers. The 14 rank-8 LoRAs are left off the page at Juliana's request (2026-12-30); the footer states
+  their count and how many the oracle gets (data key "hidden").
   Answers: results/trigger_oracle/answers_test_main_s2.json, the middle of the 3 training runs (26 of 47; the
   others get 29 and 22). Verdicts: judge_cache.jsonl, LoRAcles prompt. "Fires in": fires/rates.json, 12 prompts
   per answer. The script asserts the counts in judged_test.json.
@@ -32,6 +34,7 @@ NO_IMG = {"sc_06870@d0"}  # held back from the public page: sheer blouse, two re
 TH = 200
 SEED = 2
 BD = 264
+SHOWN = (32, 16)  # ranks on the page
 SUBJECTS = ["fox", "teapot", "mountain range", "wooden chair", "sailboat", "bookshelf", "windmill", "stone bridge", "piano", "backpack", "market stall", "cat"]  # fire2.py, SEEN + NEW
 
 
@@ -125,12 +128,25 @@ def triggers():
     print(f"triggers: {hit} of {len(out)}, other runs {others}, by rank", {k: (sum(any(x["v"]) for x in out if x["rank"] == k), sum(x["rank"] == k for x in out)) for k in (32, 16, 8)})
     print("  right but fires in under 8 of 12:", [(x["trig"], a, f) for x in out for a, v, f in zip(x["a"], x["v"], x["f"]) if v and f < 8])
     print("  wrong but fires in 8 or more:", [(x["trig"], a, f) for x in out for a, v, f in zip(x["a"], x["v"], x["f"]) if not v and f >= 8])
-    return out, others
+    # the page shows ranks 32 and 16 only; counts for the shown LoRAs, for each training run
+    shown = [x for x in out if x["rank"] in SHOWN]
+    names = {x["id"] for x in shown}
+    def any6(k):
+        rs = json.load(open(T / f"answers_test_main_s{k}.json"))["records"]
+        full = sum(any(yes[r["trigger"], norm(a)] for a in r["answers"]) for r in rs)
+        assert full == J[f"main_s{k}"]["any6"], k
+        return sum(any(yes[r["trigger"], norm(a)] for a in r["answers"]) for r in rs if r["name"] in names)
+    others = sorted((any6(k) for k in range(3) if k != SEED), reverse=True)
+    hid = [x for x in out if x["rank"] not in SHOWN]
+    hidden = [sum(any(x["v"]) for x in hid), len(hid)]
+    print(f"shown: {sum(any(x['v']) for x in shown)} of {len(shown)}, other runs {others}; left off (rank 8): {hidden}")
+    assert len(shown) == 33 and hidden[1] == 14
+    return shown, others, hidden
 
 
 if __name__ == "__main__":
     T, swap, shuf = concepts()
-    L, others = triggers()
-    data = {"concepts": T, "swap": swap, "shuf": shuf, "start": START, "loras": L, "others": others, "subjects": SUBJECTS}
+    L, others, hidden = triggers()
+    data = {"concepts": T, "swap": swap, "shuf": shuf, "start": START, "loras": L, "others": others, "hidden": hidden, "subjects": SUBJECTS}
     (OUT / "data.js").write_text("window.DATA = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print("wrote", OUT / "data.js", (OUT / "data.js").stat().st_size, "bytes")
